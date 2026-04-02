@@ -1,0 +1,136 @@
+﻿@{
+    Layout = "_AdminLayout";
+}
+<div class="row text-center">
+    <div class="text-center">
+        <h2 class="h3 mb-4 text-gray-800">Kullanıcılar</h2>
+        <table class="table" id="tbCourseList">
+            <thead>
+                <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Kullanıcı İsmi</th>
+                    <th scope="col">Tam İsmi</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Admin</th>
+                    <th scope="col"><a class="btn btn-dark" href="/Admin/AddUser/">Kullanıcı Oluştur</a></th>
+                </tr>
+            </thead>
+            <tbody id="usertable">
+            </tbody>
+        </table>
+    </div>
+</div>
+@section Scripts {
+    <script src="https://code.jquery.com/ui/1.13.3/jquery-ui.js"></script>
+
+    <script>    $(document).ready(function () {
+            var token = localStorage.getItem("token");
+            if (!token) {
+                location.href = "/Home/Login";
+                return;
+            }
+
+            var ApiBaseUrl = "@ViewBag.ApiBaseUrl";
+            GetUserList();
+
+            function GetUserList() {
+                $.ajax({
+                    url: ApiBaseUrl + "User/GetUsers/GetAll",
+                    method: "GET",
+                    contentType: "application/json",
+                    headers: {
+                        "Authorization": "Bearer " + token
+                    },
+                    success: function (data) {
+                        console.log(data);
+                        UsersToTable(data);
+                    },
+                    error: function (xhr) {
+                        console.error("Error fetching users:", xhr.responseText);
+                    }
+                });
+            }
+
+            async function UsersToTable(data) {
+                var tr = "";
+                for (const item of data) {
+                    // Check if user is admin
+                    const isAdmin = await checkIfAdmin(item.id);
+
+                    tr += `<tr id="${item.id}">
+                            <td>${item.id}</td>
+                            <td>${item.userName}</td>
+                            <td>${item.fullName}</td>
+                            <td>${item.email}</td>
+                            <td>
+                                <input type="checkbox" class="admin-checkbox"
+                                       data-userid="${item.id}"
+                                       ${isAdmin ? 'checked' : ''}
+                                       ${item.userName === 'superadmin' ? 'disabled' : ''}>
+                            </td>
+                            <td>
+                                <a href="/Admin/User/${item.id}" class="btn btn-dark" title="Detay">Düzenle</a>
+                            </td>
+                        </tr>`;
+                }
+                $("#usertable").empty().append(tr);
+
+                // Add event listeners to checkboxes
+                $('.admin-checkbox').change(function() {
+                    const userId = $(this).data('userid');
+                    const isAdmin = $(this).is(':checked');
+                    toggleAdminRole(userId, isAdmin);
+                });
+            }
+        async function checkIfAdmin(userId) {
+            try {
+                const response = await $.ajax({
+                    url: ApiBaseUrl + "User/GetUserRoles",  // Changed to match controller route
+                    method: "GET",
+                    data: { userId: userId },  // Send userId as query parameter
+                    headers: {
+                        "Authorization": "Bearer " + token
+                    }
+                });
+                return response.some(role => role === "Admin");
+            } catch (error) {
+                console.error("Error checking admin status:", error);
+                return false;
+            }
+        }
+                   function toggleAdminRole(userId, makeAdmin) {
+            const checkbox = $(`input[data-userid="${userId}"]`);
+            checkbox.prop('disabled', true);
+
+            $.ajax({
+                url: ApiBaseUrl + "User/ToggleAdminRole",
+                method: "POST",
+                contentType: "application/json",
+                data: JSON.stringify(userId),
+                headers: {
+                    "Authorization": "Bearer " + token
+                },
+                success: function(response) {
+                    if (response.status) {
+                        // Update checkbox state based on actual response
+                        checkIfAdmin(userId).then(isAdmin => {
+                            checkbox.prop('checked', isAdmin);
+                        });
+                    } else {
+                        alert(response.message);
+                        checkbox.prop('checked', !makeAdmin);
+                    }
+                },
+                error: function(xhr) {
+                    console.error("Error details:", xhr.responseText);
+                    alert("İşlem sırasında hata oluştu: " + xhr.responseText);
+                    checkbox.prop('checked', !makeAdmin);
+                },
+                complete: function() {
+                    checkbox.prop('disabled', false);
+                }
+            });
+        }
+        });
+            </script>
+}

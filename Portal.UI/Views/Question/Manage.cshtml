@@ -1,0 +1,158 @@
+﻿@{
+    ViewData["Title"] = "Soru Yönetimi";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var apiBaseUrl = ViewBag.ApiBaseURL; // Controller’dan atanmalı
+    var assessmentId = ViewBag.AssessmentId; // Controller’dan atanmalı
+}
+
+<h2>Soru Yönetimi</h2>
+
+<div class="mb-3">
+    <button class="btn btn-primary" id="btnNew">Yeni Soru Ekle</button>
+</div>
+
+<table class="table table-bordered" id="questionTable">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Soru Metni</th>
+            <th>İşlemler</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<!-- Yeni Soru Modalı -->
+<div class="modal fade" id="questionModal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="questionForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">Soru Ekle/Düzenle</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="questionId" />
+                    <div class="mb-3">
+                        <label for="questionText" class="form-label">Soru Metni</label>
+                        <textarea class="form-control" id="questionText" required></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-success">Kaydet</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        const baseApiUrl = '@apiBaseUrl';
+        const assessmentId = @assessmentId; // sayısal değer tırnaksız atanmalı
+
+        function loadQuestions() {
+            $.get(`${baseApiUrl}/Question/GetAllFromAssessment/${assessmentId}`, function (data) {
+                let html = "";
+                data.forEach(q => {
+                    html += `<tr>
+                                <td>${q.id}</td>
+                                <td>${q.text}</td>
+                                <td>
+                                    <button class="btn btn-sm btn-warning" onclick="editQuestion(${q.id}, '${q.text}')">Düzenle</button>
+                                    <button class="btn btn-sm btn-danger" onclick="deleteQuestion(${q.id})">Sil</button>
+                                </td>
+                            </tr>`;
+                });
+                $("#questionTable tbody").html(html);
+            });
+        }
+
+        function editQuestion(id, text) {
+            $("#questionId").val(id);
+            $("#questionText").val(text);
+            $("#questionModal").modal("show");
+        }
+
+        function deleteQuestion(id) {
+            Swal.fire({
+                title: "Emin misiniz?",
+                text: "Bu soru silinecek!",
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonText: "Evet, sil!",
+            }).then(result => {
+                if (result.isConfirmed) {
+                    $.ajax({
+                        url: `${baseApiUrl}/Question/Delete/${id}`,
+                        type: 'DELETE',
+                        success: function (res) {
+                            Swal.fire("Silindi!", res.message, "success");
+                            loadQuestions();
+                        }
+                    });
+                }
+            });
+        }
+
+        $("#btnNew").click(function () {
+            $("#questionId").val("");
+            $("#questionText").val("");
+            $("#questionModal").modal("show");
+        });
+
+        $("#questionForm").submit(function (e) {
+            e.preventDefault();
+            const id = $("#questionId").val();
+            const text = $("#questionText").val();
+
+            const urlSegments = window.location.pathname.split('/');
+            const assessmentId = parseInt(urlSegments[urlSegments.length - 1]);
+
+            const dto = {
+                id: id,
+                text: text,
+                point: 0, // İstersen ayrı input ile al
+                assessmentId: assessmentId
+            };
+
+            if (id) {
+                // Güncelleme
+                $.ajax({
+                    url: `${baseApiUrl}/Question/Put`,
+                    type: 'PUT',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (res) {
+                        Swal.fire("Başarılı", res.message, "success");
+                        $("#questionModal").modal("hide");
+                        loadQuestions();
+                    }
+                });
+            } else {
+                // Ekleme
+                $.ajax({
+                    url: `${baseApiUrl}/Question/AddQuestionToAssessment?assessmentId=${assessmentId}`,
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (res) {
+                        Swal.fire("Başarılı", res.message, "success");
+                        $("#questionModal").modal("hide");
+                        loadQuestions();
+                    },
+                    error: function (xhr) {
+                        console.error("Hata:", xhr.status, xhr.responseText);
+                    }
+                });
+            }
+        });
+
+
+        $(document).ready(function () {
+            loadQuestions();
+        });
+    </script>
+}
